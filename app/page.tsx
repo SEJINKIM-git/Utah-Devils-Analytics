@@ -15,6 +15,7 @@ import { t, Lang } from "@/lib/translations";
 import { parseIP } from "@/lib/statFormatting";
 import { Users, Trophy, BrainCircuit } from "lucide-react";
 import { selectEffectiveBattingRows, selectEffectiveStatRows } from "@/lib/statRows";
+import { getOfficialTeamRecord } from "@/lib/teamRecords";
 import { fetchTeamReport } from "@/lib/teamReports";
 import { computeObp, eraFromInnings, formatRate, obpDenominator } from "@/lib/statFormulas";
 
@@ -408,8 +409,10 @@ export default async function Dashboard({
   const teamOBP  = formatRate(computeObp({ hits: teamHits, bb: teamBB, hbp: teamHBP, obp_den: teamObpDen }), 3);
   const teamTB   = teamHits + teamDoubles + teamTriples * 2 + teamHRBat * 3;
   const teamSLG  = teamAB > 0 ? (teamTB / teamAB).toFixed(3) : "---";
-  const teamW  = uniquePitching.reduce((a, b) => a + b.w, 0);
-  const teamL  = uniquePitching.reduce((a, b) => a + b.l, 0);
+  // 팀 전적: 공식 전적이 등록된 시즌은 그 값, 아니면 투수 기록의 승·패 합
+  const officialRecord = getOfficialTeamRecord(season, selectedTerm);
+  const teamW  = officialRecord ? officialRecord.w : uniquePitching.reduce((a, b) => a + b.w, 0);
+  const teamL  = officialRecord ? officialRecord.l : uniquePitching.reduce((a, b) => a + b.l, 0);
   const teamSV = uniquePitching.reduce((a, b) => a + b.sv, 0);
   const teamIP = uniquePitching.reduce((a, b) => a + b.ip, 0);
   const teamER = uniquePitching.reduce((a, b) => a + b.er, 0);
