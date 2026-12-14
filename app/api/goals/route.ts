@@ -69,7 +69,8 @@ export async function GET(request: NextRequest) {
     const prev = batByGame.get(b.game_id);
     if (!prev || (b.pa || 0) >= (prev.pa || 0)) batByGame.set(b.game_id, b);
   }
-  const dedupedBatting = Array.from(batByGame.values());
+  // 시즌 합산 행(game_id 없음)은 합계에 그대로 더한다 (선수 페이지와 동일)
+  const dedupedBatting = [...Array.from(batByGame.values()), ...gatedBatting.filter((row) => row.game_id == null)];
 
   const pitByGame = new Map<number, typeof gatedPitching[0]>();
   for (const p of gatedPitching) {
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
     const prev = pitByGame.get(p.game_id);
     if (!prev || parseIP(p.ip) >= parseIP(prev.ip)) pitByGame.set(p.game_id, p);
   }
-  const dedupedPitching = Array.from(pitByGame.values());
+  const dedupedPitching = [...Array.from(pitByGame.values()), ...gatedPitching.filter((row) => row.game_id == null)];
 
   const bat = dedupedBatting.length > 0 ? dedupedBatting.reduce((acc, b) => ({
     ...acc,

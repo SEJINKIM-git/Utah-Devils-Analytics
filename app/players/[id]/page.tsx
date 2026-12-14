@@ -3,7 +3,7 @@ import SeasonChart from "@/app/components/SeasonChart";
 import PlayerGoals from "@/app/components/PlayerGoals";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { appendCareerSeasonIfNeeded, filterRecordsForSeason } from "@/lib/careerStats";
+import { appendCareerSeasonIfNeeded, filterRecordsForSeason, isCareerSeason } from "@/lib/careerStats";
 import { findRelatedPlayersByIdentity } from "@/lib/playerIdentity";
 import { getLatestRosterUploadForSeason } from "@/lib/rosterSnapshot";
 import { ACTIVE_SEASON_COOKIE, getLatestSeason, normalizeSelectedSeason } from "@/lib/season";
@@ -124,7 +124,8 @@ export default async function PlayerDetail({
     const prev = batByGame.get(b.game_id);
     if (!prev || (b.pa || 0) >= (prev.pa || 0)) batByGame.set(b.game_id, b);
   }
-  const dedupedBat = Array.from(batByGame.values());
+  // 시즌 합산 행(game_id 없음: 과거 시즌 누적, 시즌 최종 합산 보정)은 합계에 그대로 더한다
+  const dedupedBat = [...Array.from(batByGame.values()), ...batRecords.filter((b) => b.game_id == null)];
 
   const pitByGame = new Map<number, typeof pitRecords[0]>();
   for (const p of pitRecords) {
@@ -132,7 +133,7 @@ export default async function PlayerDetail({
     const prev = pitByGame.get(p.game_id);
     if (!prev || parseIP(p.ip) >= parseIP(prev.ip)) pitByGame.set(p.game_id, p);
   }
-  const dedupedPit = Array.from(pitByGame.values());
+  const dedupedPit = [...Array.from(pitByGame.values()), ...pitRecords.filter((p) => p.game_id == null)];
 
   const bat = dedupedBat.length > 0 ? dedupedBat.reduce((acc, b) => ({
     ...acc,
@@ -202,7 +203,7 @@ export default async function PlayerDetail({
       const prev = bMap.get(b.game_id);
       if (!prev || (b.pa || 0) >= (prev.pa || 0)) bMap.set(b.game_id, b);
     }
-    const bArr: any[] = Array.from(bMap.values());
+    const bArr: any[] = [...Array.from(bMap.values()), ...(allBatting || []).filter((x) => x.season === season && x.game_id == null && !isCareerSeason(x.season))];
 
     const pMap = new Map<number, any>();
     for (const p of (allPitching || []).filter((x) => x.season === season)) {
@@ -210,7 +211,7 @@ export default async function PlayerDetail({
       const prev = pMap.get(p.game_id);
       if (!prev || parseIP(p.ip) >= parseIP(prev.ip)) pMap.set(p.game_id, p);
     }
-    const pArr = Array.from(pMap.values()).filter((p) => parseIP(p.ip) > 0);
+    const pArr = [...Array.from(pMap.values()), ...(allPitching || []).filter((x) => x.season === season && x.game_id == null && !isCareerSeason(x.season))].filter((p) => parseIP(p.ip) > 0);
 
     const row: CareerRow = { season };
 

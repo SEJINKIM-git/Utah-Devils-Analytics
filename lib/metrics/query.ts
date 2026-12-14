@@ -258,7 +258,8 @@ export function createMetricQuery(dataset: MetricDataset) {
     const group = <R extends StatRowBase>(rows: R[]) => {
       const byIdentity = new Map<string, { seq: number; identityKey: string; player: MetricPlayer; rows: R[] }>();
       for (const row of rows) {
-        if (gate && (!row.game_id || !validGameIds.has(row.game_id))) continue;
+        // 명단 기준은 경기별 행에만 적용한다. 시즌 합산 행(game_id 없음)은 그대로 센다.
+        if (gate && row.game_id && !validGameIds.has(row.game_id)) continue;
         const player = playerById.get(row.player_id);
         if (!player) continue;
         const identityKey = buildPlayerIdentityKey(player.name, player.number);
