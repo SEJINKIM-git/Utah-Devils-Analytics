@@ -198,7 +198,8 @@ export default async function Dashboard({
   const battingByPlayer = new Map<string, any>();
   for (const b of batting) {
     if (shouldGateStatsToPostRosterGames) {
-      if (!b.game_id || !validGameIds.has(b.game_id)) continue;
+      // 명단 기준은 경기별 행에만 적용한다. 시즌 합산 행(game_id 없음)은 그대로 센다.
+      if (b.game_id && !validGameIds.has(b.game_id)) continue;
     }
     const player = playerById.get(b.player_id);
     if (!player) continue;
@@ -296,7 +297,7 @@ export default async function Dashboard({
   const pitchingByPlayer = new Map<string, any>();
   for (const p of pitching) {
     if (shouldGateStatsToPostRosterGames) {
-      if (!p.game_id || !validGameIds.has(p.game_id)) continue;
+      if (p.game_id && !validGameIds.has(p.game_id)) continue;
     }
     const player = playerById.get(p.player_id);
     if (!player) continue;

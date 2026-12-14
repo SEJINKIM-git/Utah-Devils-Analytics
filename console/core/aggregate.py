@@ -49,10 +49,45 @@ def _prepare(raw: pd.DataFrame, players: pd.DataFrame, cols: list[str]) -> pd.Da
     cp = canonical_players(players)[["id", "canonical_id"]]
     df = df.merge(cp, left_on="player_id", right_on="id", how="inner", suffixes=("", "_p"))
     df["player_id"] = df["canonical_id"]
-    has_game = df.groupby(["player_id", "season"])["game_id"].transform(lambda s: s.notna().any())
-    # 규칙 3: 경기별 행이 있으면 요약 행은 버린다
-    df = df[~has_game | df["game_id"].notna()]
-    return df
+    # 규칙 3: 경기별 행은 항상 쓴다. 요약 행이 경기별 합보다 작지 않고 0이 아니면 "시즌 최종 합산"으로 보고
+    # 차이(음수 가능)를 보정 행으로 더해 합계를 최종 합산과 같게 한다. 그 밖의 요약 행은 버린다.
+    # 분석 플랫폼 lib/statRows.ts selectEffectiveStatRows 와 같은 규칙.
+    is_game = df["game_id"].notna()
+    has_game = is_game.groupby([df["player_id"], df["season"]]).transform("any")
+    keep = df[~has_game | is_game]
+    mixed = df[has_game & ~is_game]
+    if mixed.empty:
+        return keep
+    batting = "pa" in cols
+    if not batting:
+        df = df.assign(_outs=df["ip"].map(lambda v: ip_to_outs(v, strict=False)) if "ip" in df.columns else 0)
+        mixed = df[has_game & ~is_game]
+    volume = "pa" if batting else "_outs"
+    counts = [c for c in cols if c != "ip"]
+    keys = ["player_id", "season"]
+    games = df[has_game & is_game].groupby(keys)[[*counts, *([] if batting else ["_outs"])]].sum()
+    extra = []
+    for key, part in mixed.groupby(keys):
+        total = part[[*counts, *([] if batting else ["_outs"])]].sum()
+        played = games.loc[key]
+        if total[volume] < played[volume] or not (total != 0).any():
+            continue
+        if (total == played).all():
+            continue
+        row = part.iloc[0].copy()
+        for c in counts:
+            row[c] = total[c] - played[c]
+        if not batting:
+            outs = int(total["_outs"] - played["_outs"])
+            row["ip"] = float(f"{outs // 3}.{outs % 3}")
+        for c in ("sf", "sh", "ci", "pitches"):
+            if c in row.index:
+                row[c] = float("nan")
+        row["game_id"] = None
+        extra.append(row)
+    if extra:
+        keep = pd.concat([keep, pd.DataFrame(extra)], ignore_index=True)
+    return keep.drop(columns=["_outs"], errors="ignore")
 
 
 def season_batting(raw: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
