@@ -276,14 +276,29 @@ function getDetailedBlockTargets(workbook: XLSX.WorkBook, fileName: string, fall
     });
 }
 
-async function clearSeasonSnapshot(seasons: string[]) {
+/** 파일에 날짜가 있는 경기별 기록 행이 들어 있는지 (있으면 그 파일이 경기별 기록까지 다시 채운다) */
+function workbookHasDatedStatRows(workbook: XLSX.WorkBook) {
+  return workbook.SheetNames.some((sheetName) => {
+    const sheet = workbook.Sheets[sheetName];
+    if (!sheet) return false;
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" }) as Row[];
+    return rows.slice(0, 30).some((row) => hasColumn(row, COLUMN_ALIASES.date) && hasColumn(row, COLUMN_ALIASES.name));
+  });
+}
+
+async function clearSeasonSnapshot(seasons: string[], options: { includeGameRows: boolean }) {
   if (seasons.length === 0) return;
 
-  // 시즌 누적 파일이 공식 기록이므로 해당 시즌 기록 행은 교체한다.
-  // 단, games는 지우지 않는다: situations/game_decisions가 games에 ON DELETE CASCADE로 묶여 있어
+  // 시즌 누적 파일이 공식 기록이므로 해당 시즌의 요약 행(game_id 없음)은 교체한다.
+  // 경기별 행(game_id 있음)은 파일이 경기별 기록을 직접 담고 있을 때만 지운다.
+  // (이전: 항상 전부 삭제 → 합산만 있는 파일을 올리면 경기 기록지로 넣은 경기별 기록과
+  //  파일에 없는 선수의 기록까지 사라졌다)
+  // games는 지우지 않는다: situations/game_decisions가 games에 ON DELETE CASCADE로 묶여 있어
   // 경기를 지우면 상황 기록·판단 로그가 함께 사라진다. 경기 행은 이후 업로드에서 그대로 재사용된다.
   for (const table of ["batting_stats", "pitching_stats"] as const) {
-    const { error } = await supabase.from(table).delete().in("season", seasons);
+    let query = supabase.from(table).delete().in("season", seasons);
+    if (!options.includeGameRows) query = query.is("game_id", null);
+    const { error } = await query;
     if (error) throw new Error(`${table} 시즌 데이터 삭제 실패: ${error.message}`);
   }
   for (const season of seasons) {
@@ -1377,7 +1392,7 @@ export async function POST(request: NextRequest) {
       statSeasons = [gameSeason];
       results.seasons = statSeasons;
     } else {
-      await clearSeasonSnapshot(statSeasons);
+      await clearSeasonSnapshot(statSeasons, { includeGameRows: workbookHasDatedStatRows(workbook) });
       savedTerms = await saveTermSnapshots(workbook, file.name, requestedSeason);
     }
 
